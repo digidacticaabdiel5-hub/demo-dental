@@ -18,7 +18,7 @@ pacientes 1──N citas N──1 dentistas
 | `pacientes` | nombre y teléfono (único): si alguien vuelve, se reconoce |
 | `dentistas` | el equipo y el "Con quién" al reservar |
 | `servicios` | lista, duración y precio; se edita desde el panel |
-| `citas` | paciente + dentista + servicio + fecha y hora + estado |
+| `citas` | paciente + dentista + servicio + fecha y hora + estado; `user_id` = la cuenta que la apartó (si tenía sesión) |
 | `resenas` | 1–5 estrellas y comentario; solo de citas atendidas |
 | `ajustes`, `horario` | horas que se ofrecen y turnos de cada día |
 | `administradores` | qué usuarios de Supabase pueden entrar al panel |
@@ -32,6 +32,7 @@ La web usa la **llave pública** de Supabase. Es pública a propósito: lo que p
 - Un índice único impide dos citas del mismo dentista a la misma hora, aunque lleguen al mismo tiempo.
 - Al marcar una cita "atendida", un *trigger* crea su enlace único de reseña. Sin ese enlace no se puede opinar, y solo se puede una vez.
 - El panel exige iniciar sesión **y** estar en la tabla `administradores`. Un usuario cualquiera con sesión ve 0 filas.
+- **Cuentas de pacientes:** `mis_citas()` y `cancelar_mi_cita()` solo funcionan con sesión y filtran por `user_id = auth.uid()`: cada paciente ve y cancela **solo las citas que apartó con su cuenta**. Se liga la cita y no el teléfono (que nadie verifica), para que nadie pueda ver citas ajenas escribiendo un número.
 
 ## Puesta en marcha (una sola vez)
 1. **Crear la base:** en Supabase → **SQL Editor** → pega todo `supabase/esquema.sql` → **Run**.
@@ -41,13 +42,14 @@ La web usa la **llave pública** de Supabase. Es pública a propósito: lo que p
    insert into administradores (user_id)
    select id from auth.users where email = 'TU_CORREO';
    ```
-4. **Cerrar registros:** en **Authentication → Sign In / Providers**, desactiva *Allow new users to sign up*, para que nadie más cree cuentas.
+4. **Cuentas de pacientes:** en **Authentication → Sign In / Providers** deja activado *Allow new users to sign up* (es seguro: el panel depende de la tabla `administradores`, no de tener cuenta). Para la demo, desactiva *Confirm email*: el correo de Supabase sin SMTP propio solo llega a los miembros de tu equipo. En **Authentication → URL Configuration** pon como *Site URL* la dirección de la web y agrega `https://digidacticaabdiel5-hub.github.io/demo-dental/**` en *Redirect URLs*.
 5. **Publicar:** `git add .`, `git commit` y `git push`. GitHub Pages se actualiza en uno o dos minutos.
 
 ## Páginas
 - `index.html`: la web, con reserva que elige dentista y la sección de reseñas al final.
 - `admin.html`: el panel. Tiene citas, historial, reseñas (publicar u ocultar), servicios (editar y agregar) y **estadísticas** con el SQL de cada vista.
 - `resena.html?t=…`: donde el paciente deja su reseña. El enlace lo manda el panel por WhatsApp.
+- `mis-citas.html`: el paciente crea su cuenta o entra y sale con su correo. Ve **su próxima cita** destacada, **sus datos** (nombre, teléfono, correo, cliente desde, cuántas citas lleva) y los puede editar (se guardan en su cuenta de Supabase Auth, `user_metadata`). También ve sus citas próximas y anteriores, cancela (hasta 1 hora antes) y deja su reseña. Si tiene sesión, la reserva de `index.html` llena su nombre y teléfono y liga la cita a su cuenta.
 
 Si `config.js` no tiene los datos de Supabase o la base no responde, la web sigue funcionando como antes: las citas abren WhatsApp.
 

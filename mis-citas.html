@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Mis citas</title>
+<meta name="theme-color" content="#f3faf8">
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f3faf8; --ink:#0f2f3b; --muted:#52707a; --line:rgba(16,48,58,.13);
+  --accent:#16908b; --accent-d:#0c6c69; --soft:#d3f0e9; --dark:#0a2c3a; --warn:#b4412f; --star:#d99a1e;
+  --body: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 1rem/1.5 var(--body);-webkit-font-smoothing:antialiased;min-height:100svh;padding:24px 16px 48px}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+a{color:var(--accent-d)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:10px}
+[hidden]{display:none!important}
+.wrap{width:min(560px,100%);margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.02em;text-decoration:none;color:var(--ink)}
+.logo i{width:30px;height:30px;border-radius:10px;background:linear-gradient(145deg,var(--accent),var(--accent-d));display:grid;place-items:center;color:#fff;font-style:normal;font-size:.95rem}
+.top .out{font-size:.9rem;color:var(--muted);font-weight:550;padding:8px 4px}
+.top .out:hover{color:var(--ink)}
+.card{background:#fff;border-radius:28px;padding:30px 24px;box-shadow:0 1px 0 var(--line),0 30px 60px -30px rgba(10,44,58,.35)}
+h1{font-size:clamp(1.6rem,6vw,2.1rem);font-weight:650;letter-spacing:-.03em;line-height:1.1;text-wrap:balance}
+.sub{color:var(--muted);margin-top:8px;text-wrap:pretty}
+
+/* Entrar / Crear cuenta */
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:22px 0 4px;border-radius:999px;background:var(--bg)}
+.tabs button{min-height:42px;border-radius:999px;font-weight:600;color:var(--muted);transition:background-color .15s,color .15s}
+.tabs button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(10,44,58,.12)}
+label{display:block;margin-top:16px;font-size:.76rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:650}
+input{display:block;width:100%;min-height:50px;margin-top:6px;padding:12px 14px;border-radius:14px;border:0;background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--line);font-size:1rem}
+input:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.hint{font-size:.8rem;color:var(--muted);margin-top:4px}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;min-height:52px;margin-top:22px;padding:0 22px;border-radius:999px;background:var(--accent);color:#fff;font-weight:650;text-decoration:none;transition:background-color .15s,transform .1s}
+.btn:hover{background:var(--accent-d)}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.45;cursor:default;transform:none}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.btn.ghost:hover{background:var(--bg)}
+.err{margin-top:12px;color:var(--warn);font-size:.9rem;min-height:1.3em}
+.small{margin-top:16px;font-size:.82rem;color:var(--muted)}
+.done{text-align:center}
+.done .ok{width:64px;height:64px;margin:0 auto 18px;border-radius:50%;background:var(--soft);color:var(--accent-d);display:grid;place-items:center}
+.done .ok svg{width:30px;height:30px}
+
+/* Lista de citas */
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.head .btn{width:auto;margin-top:0;min-height:46px}
+h2{font-size:.76rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:650;margin:30px 0 10px}
+.list{display:grid;gap:10px}
+.cita{border-radius:20px;padding:16px 18px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
+.cita.next{background:#fff;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 35%,transparent)}
+.cita .when{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cita .when b{font-size:1.08rem;font-weight:650;letter-spacing:-.01em}
+.cita .what{color:var(--muted);margin-top:2px;font-size:.95rem}
+.tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.78rem;font-weight:650;white-space:nowrap}
+.t-pendiente{background:#fdf1d8;color:#7a5410}
+.t-confirmada{background:var(--soft);color:var(--accent-d)}
+.t-cancelada{background:#eef0f1;color:#5c6a70}
+.t-atendida{background:#e3f1fb;color:#24557e}
+.t-no_asistio{background:#fbe9e5;color:#7a2a1c}
+.cita.cancelada .when b{text-decoration:line-through;text-decoration-thickness:1px;color:var(--muted)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.acts button,.acts a{min-height:40px;padding:8px 16px;border-radius:999px;font-size:.9rem;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;transition:background-color .15s,transform .1s}
+.acts button:active,.acts a:active{transform:scale(.97)}
+.a-cancel{box-shadow:inset 0 0 0 1.5px var(--line);color:var(--warn)}
+.a-cancel:hover{background:#fbe9e5}
+.a-yes{background:var(--warn);color:#fff}
+.a-no{box-shadow:inset 0 0 0 1.5px var(--line)}
+.a-rev{background:var(--accent);color:#fff}
+.a-rev:hover{background:var(--accent-d)}
+.ask{margin-top:12px;font-size:.92rem;font-weight:550}
+.msg{margin-top:10px;font-size:.88rem;color:var(--warn)}
+.empty{padding:26px 18px;border-radius:20px;background:var(--bg);text-align:center;color:var(--muted)}
+.empty .btn{width:auto;display:inline-flex;margin-top:14px}
+/* Próxima cita y datos de la cuenta */
+.next{margin-top:24px;padding:20px;border-radius:22px;background:linear-gradient(145deg,var(--accent),var(--accent-d));color:#fff}
+.next small{display:block;font-size:.74rem;letter-spacing:.09em;text-transform:uppercase;font-weight:650;opacity:.8}
+.next b{display:block;margin-top:6px;font-size:1.35rem;font-weight:650;letter-spacing:-.02em;line-height:1.2}
+.next p{margin-top:4px;opacity:.9}
+.next .falta{display:inline-block;margin-top:12px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.18);font-size:.85rem;font-weight:600}
+.perfil{border-radius:20px;padding:6px 18px 14px;box-shadow:inset 0 0 0 1px var(--line)}
+.perfil dl{display:grid;grid-template-columns:auto 1fr}
+.perfil dt{padding-right:16px}
+.perfil dt,.perfil dd{padding:11px 0;border-bottom:1px solid var(--line);font-size:.95rem}
+.perfil dt{color:var(--muted)}
+.perfil dd{text-align:right;font-weight:550;overflow-wrap:anywhere}
+.perfil dl>:nth-last-child(-n+2){border-bottom:0}
+.link{margin-top:6px;padding:8px 0;color:var(--accent-d);font-weight:600;font-size:.92rem}
+.perfil form .row2{display:flex;gap:10px}
+.perfil form .row2 .btn{margin-top:16px}
+.skel{height:84px;border-radius:20px;background:linear-gradient(90deg,var(--bg),#e7f3f0,var(--bg));background-size:200% 100%;animation:sk 1.2s linear infinite}
+@keyframes sk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="logo" href="./"><i id="logo-i">•</i><span id="logo-t"></span></a>
+    <button class="out" id="out" hidden>Salir</button>
+  </div>
+
+  <main class="card">
+    <section id="loading"><p class="sub">Cargando…</p></section>
+
+    <section id="off" class="done" hidden>
+      <h1>Las cuentas no están disponibles.</h1>
+      <p class="sub">Esta página necesita la base de datos. Agenda por WhatsApp desde la página principal.</p>
+      <a class="btn" href="./">Ir a la página</a>
+    </section>
+
+    <!-- Entrar o crear cuenta -->
+    <section id="auth" hidden>
+      <h1>Mis citas</h1>
+      <p class="sub">Entra para ver tus citas, cancelarlas o dejar tu reseña después de tu visita.</p>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-in" aria-selected="true">Entrar</button>
+        <button type="button" role="tab" id="tab-up" aria-selected="false">Crear cuenta</button>
+      </div>
+      <form id="form" novalidate>
+        <div id="solo-up" hidden>
+          <label for="nombre">Nombre</label>
+          <input id="nombre" autocomplete="name" placeholder="Tu nombre y apellido" maxlength="80">
+          <label for="tel">Teléfono</label>
+          <input id="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="10 dígitos">
+          <p class="hint">Lo usamos para llenar tus citas y confirmarlas por WhatsApp.</p>
+        </div>
+        <label for="email">Correo</label>
+        <input id="email" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com">
+        <label for="pass">Contraseña</label>
+        <input id="pass" type="password" autocomplete="current-password" placeholder="Mínimo 6 caracteres">
+        <button class="btn" id="go">Entrar</button>
+        <div class="err" id="err" role="alert"></div>
+      </form>
+      <p class="small">Las citas que apartaste sin cuenta no aparecen aquí. Desde ahora, entra antes de agendar y las verás todas.</p>
+    </section>
+
+    <!-- Revisa tu correo (si Supabase pide confirmar el correo) -->
+    <section id="mail" class="done" hidden>
+      <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <h1>Revisa tu correo.</h1>
+      <p class="sub" id="mail-t">Te mandamos un enlace para confirmar tu cuenta. Ábrelo y regresarás aquí con tu sesión iniciada.</p>
+      <button class="btn ghost" id="mail-back">Ya lo confirmé, entrar</button>
+    </section>
+
+    <!-- Lista -->
+    <section id="list" hidden>
+      <div class="head">
+        <div><h1 id="hi">Tus citas</h1><p class="sub" id="who"></p></div>
+        <a class="btn" href="./#agendar">Agendar cita</a>
+      </div>
+      <div class="next" id="next" hidden></div>
+
+      <!-- Información guardada en la cuenta (Supabase Auth: user_metadata) -->
+      <h2>Tus datos</h2>
+      <div class="perfil">
+        <dl id="datos"></dl>
+        <button type="button" class="link" id="editar">Editar mis datos</button>
+        <form id="f-edit" hidden novalidate>
+          <label for="e-nombre">Nombre</label>
+          <input id="e-nombre" autocomplete="name" maxlength="80">
+          <label for="e-tel">Teléfono</label>
+          <input id="e-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="10 dígitos">
+          <div class="row2"><button class="btn" id="e-save">Guardar</button><button type="button" class="btn ghost" id="e-cancel">Cancelar</button></div>
+          <div class="err" id="e-err" role="alert"></div>
+        </form>
+      </div>
+
+      <div id="citas"><h2>Próximas</h2><div class="list"><div class="skel"></div><div class="skel"></div></div></div>
+      <div class="err" id="list-err" role="alert"></div>
+    </section>
+  </main>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const S=window.SITE||{},SB=S.supabase||{};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if(S.name){$('#logo-t').textContent=S.name;$('#logo-i').textContent=S.name.trim()[0];document.title='Mis citas · '+S.name}
+const show=id=>['loading','off','auth','mail','list'].forEach(x=>$('#'+x).hidden=x!==id);
+
+/* Cliente de Supabase: guarda la sesión en este navegador y la renueva sola. */
+const db=SB.url&&SB.anonKey&&window.supabase?window.supabase.createClient(SB.url,SB.anonKey):null;
+
+/* ---------- Entrar / crear cuenta ---------- */
+let modo='in';
+function setModo(m){
+  modo=m;$('#tab-in').setAttribute('aria-selected',m==='in');$('#tab-up').setAttribute('aria-selected',m==='up');
+  $('#solo-up').hidden=m!=='up';$('#go').textContent=m==='up'?'Crear cuenta':'Entrar';
+  $('#pass').autocomplete=m==='up'?'new-password':'current-password';$('#err').textContent='';
+}
+$('#tab-in').onclick=()=>setModo('in');$('#tab-up').onclick=()=>setModo('up');
+
+/* Supabase Auth responde en inglés: lo traducimos a algo claro. */
+function traduce(e){
+  const m=(e&&e.message)||'';
+  if(/invalid login credentials/i.test(m))return'Correo o contraseña incorrectos.';
+  if(/already registered|already been registered/i.test(m))return'Ese correo ya tiene cuenta. Entra con tu contraseña.';
+  if(/email not confirmed/i.test(m))return'Primero confirma tu correo: abre el enlace que te mandamos.';
+  if(/signups not allowed|signup is disabled/i.test(m))return'Por ahora no se pueden crear cuentas nuevas.';
+  if(/password should be at least/i.test(m))return'La contraseña necesita al menos 6 caracteres.';
+  if(/rate limit|too many/i.test(m))return'Demasiados intentos. Espera unos minutos.';
+  if(/valid email|invalid format|unable to validate email/i.test(m))return'Revisa que el correo esté bien escrito.';
+  return'Algo salió mal. Inténtalo de nuevo.';
+}
+
+$('#form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const email=$('#email').value.trim(),password=$('#pass').value,err=$('#err');
+  const nombre=$('#nombre').value.trim().replace(/\s+/g,' '),telefono=$('#tel').value.replace(/\D/g,'');
+  if(modo==='up'&&nombre.length<3){err.textContent='Escribe tu nombre.';$('#nombre').focus();return}
+  if(modo==='up'&&telefono.length!==10){err.textContent='El teléfono debe tener 10 dígitos.';$('#tel').focus();return}
+  if(!/^\S+@\S+\.\S+$/.test(email)){err.textContent='Escribe tu correo.';$('#email').focus();return}
+  if(password.length<6){err.textContent='La contraseña necesita al menos 6 caracteres.';$('#pass').focus();return}
+  const b=$('#go');b.disabled=true;b.textContent=modo==='up'?'Creando…':'Entrando…';err.textContent='';
+  try{
+    if(modo==='up'){
+      /* nombre y teléfono se guardan en la cuenta (user_metadata) para llenar el formulario de citas */
+      const {data,error}=await db.auth.signUp({email,password,options:{data:{nombre,telefono},
+        emailRedirectTo:new URL('mis-citas.html',location.href).href}});
+      if(error)throw error;
+      if(!data.session){$('#mail-t').textContent=`Te mandamos un enlace a ${email} para confirmar tu cuenta. Ábrelo y regresarás aquí con tu sesión iniciada.`;show('mail');return}
+    }else{
+      const {error}=await db.auth.signInWithPassword({email,password});
+      if(error)throw error;
+    }
+    /* onAuthStateChange (abajo) muestra la lista */
+  }catch(x){err.textContent=traduce(x)}
+  finally{b.disabled=false;b.textContent=modo==='up'?'Crear cuenta':'Entrar'}
+});
+$('#mail-back').onclick=()=>{setModo('in');show('auth');$('#pass').value='';$('#email').focus()};
+$('#out').onclick=async()=>{try{await db.auth.signOut()}catch{}};
+
+/* ---------- Lista de citas ---------- */
+const ESTADO={pendiente:'Por confirmar',confirmada:'Confirmada',cancelada:'Cancelada',atendida:'Atendida',no_asistio:'No asististe'};
+const fecha=f=>{const s=new Intl.DateTimeFormat('es-MX',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'}).format(new Date(f+'T12:00:00Z')).replace(',','');return s[0].toUpperCase()+s.slice(1)};
+const hora=t=>{const [h,m]=t.split(':').map(Number);return`${((h+11)%12)+1}:${String(m).padStart(2,'0')} ${h<12?'am':'pm'}`};
+let citas=[];
+
+function tarjeta(c){
+  const acts=[];
+  if(c.puede_cancelar)acts.push(`<button class="a-cancel" data-cancel="${c.id}">Cancelar cita</button>`);
+  if(c.resena)acts.push(`<a class="a-rev" href="resena.html?t=${encodeURIComponent(c.resena)}">Dejar reseña</a>`);
+  return`<article class="cita ${c.proxima&&c.estado!=='cancelada'?'next':''} ${c.estado}" id="c-${c.id}">
+    <div class="when"><b>${esc(fecha(c.fecha))} · ${esc(hora(c.hora))}</b><span class="tag t-${esc(c.estado)}">${esc(ESTADO[c.estado]||c.estado)}</span></div>
+    <p class="what">${esc(c.servicio)} con ${esc(c.dentista)}</p>
+    ${acts.length?`<div class="acts">${acts.join('')}</div>`:''}<div class="msg" role="alert"></div>
+  </article>`;
+}
+function pinta(){
+  /* próximas: de la más cercana a la más lejana; anteriores: de la más reciente hacia atrás */
+  const prox=citas.filter(c=>c.proxima).reverse(),ant=citas.filter(c=>!c.proxima);
+  let h='<h2>Próximas</h2>'+(prox.length?`<div class="list">${prox.map(tarjeta).join('')}</div>`
+    :`<div class="empty">${citas.length?'No tienes citas próximas.':'Todavía no tienes citas con esta cuenta.'}<br><a class="btn" href="./#agendar">Agendar cita</a></div>`);
+  if(ant.length)h+=`<h2>Anteriores</h2><div class="list">${ant.map(tarjeta).join('')}</div>`;
+  $('#citas').innerHTML=h;
+}
+/* ---------- Tus datos y tu próxima cita ---------- */
+let usuario=null;
+const hoyMx=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City'}).format(new Date());   /* AAAA-MM-DD */
+const tel=t=>t&&t.length===10?`${t.slice(0,3)} ${t.slice(3,6)} ${t.slice(6)}`:(t||'—');
+const desde=iso=>iso?new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'long',year:'numeric'}).format(new Date(iso)):'—';
+function pintaDatos(){
+  const m=usuario.user_metadata||{};
+  const atendidas=citas.filter(c=>c.estado==='atendida').length,total=citas.filter(c=>c.estado!=='cancelada').length;
+  const filas=[['Nombre',m.nombre||'—'],['Teléfono',tel(m.telefono)],['Correo',usuario.email||'—'],['Cliente desde',desde(usuario.created_at)],
+    ['Citas',total?`${total} en total · ${atendidas} ${atendidas===1?'atendida':'atendidas'}`:'Ninguna todavía']];
+  $('#datos').innerHTML=filas.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  $('#hi').textContent=m.nombre?`Hola, ${m.nombre.split(' ')[0]}`:'Tus citas';
+}
+function pintaProxima(){
+  /* la más cercana que siga viva (pendiente o confirmada) */
+  const c=citas.filter(c=>c.proxima&&['pendiente','confirmada'].includes(c.estado)).at(-1),box=$('#next');
+  if(!c){box.hidden=true;return}
+  const dias=Math.round((Date.parse(c.fecha)-Date.parse(hoyMx()))/864e5);
+  const falta=dias<=0?'Es hoy':dias===1?'Es mañana':`Faltan ${dias} días`;
+  box.innerHTML=`<small>Tu próxima cita</small><b>${esc(fecha(c.fecha))} · ${esc(hora(c.hora))}</b><p>${esc(c.servicio)} con ${esc(c.dentista)} · ${esc(ESTADO[c.estado])}</p><span class="falta">${falta}</span>`;
+  box.hidden=false;
+}
+
+/* Editar nombre y teléfono: se guardan en la cuenta con auth.updateUser */
+$('#editar').onclick=()=>{const m=usuario.user_metadata||{};$('#e-nombre').value=m.nombre||'';$('#e-tel').value=m.telefono||'';
+  $('#e-err').textContent='';$('#f-edit').hidden=false;$('#datos').hidden=true;$('#editar').hidden=true;$('#e-nombre').focus()};
+const cierraEdit=()=>{$('#f-edit').hidden=true;$('#datos').hidden=false;$('#editar').hidden=false};
+$('#e-cancel').onclick=cierraEdit;
+$('#f-edit').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const nombre=$('#e-nombre').value.trim().replace(/\s+/g,' '),telefono=$('#e-tel').value.replace(/\D/g,''),err=$('#e-err');
+  if(nombre.length<3){err.textContent='Escribe tu nombre.';return}
+  if(telefono.length!==10){err.textContent='El teléfono debe tener 10 dígitos.';return}
+  const b=$('#e-save');b.disabled=true;b.textContent='Guardando…';
+  const {data,error}=await db.auth.updateUser({data:{nombre,telefono}});
+  b.disabled=false;b.textContent='Guardar';
+  if(error){err.textContent='No pudimos guardar. Inténtalo de nuevo.';return}
+  usuario=data.user;pintaDatos();cierraEdit();
+});
+
+async function carga(){
+  $('#list-err').textContent='';
+  const {data,error}=await db.rpc('mis_citas');
+  if(error){$('#list-err').textContent='No pudimos cargar tus citas. Recarga la página.';return}
+  citas=data||[];pinta();pintaDatos();pintaProxima();
+}
+
+/* Cancelar: primero se pregunta ahí mismo, luego se llama a la base */
+$('#citas').addEventListener('click',async e=>{
+  const art=e.target.closest('.cita');if(!art)return;
+  const id=+art.id.slice(2),acts=art.querySelector('.acts'),msg=art.querySelector('.msg');
+  if(e.target.closest('[data-cancel]')){
+    acts.innerHTML='<p class="ask" style="width:100%;margin:0 0 4px">¿Seguro que quieres cancelarla?</p><button class="a-yes" data-yes>Sí, cancelar</button><button class="a-no" data-no>No</button>';
+    art.querySelector('[data-no]').focus();return}
+  if(e.target.closest('[data-no]')){pinta();return}
+  if(e.target.closest('[data-yes]')){
+    const b=e.target.closest('[data-yes]');b.disabled=true;b.textContent='Cancelando…';msg.textContent='';
+    const {data,error}=await db.rpc('cancelar_mi_cita',{p_cita:id});
+    if(error||!data?.ok){msg.textContent=data?.error||'No pudimos cancelarla. Inténtalo de nuevo.';b.disabled=false;b.textContent='Sí, cancelar';return}
+    await carga();
+  }
+});
+
+/* ---------- Arranque: la sesión decide qué se ve ---------- */
+let actual=null;
+function conSesion(session){
+  const u=session.user,m=u.user_metadata||{};
+  if(actual===u.id&&!$('#list').hidden)return;actual=u.id;   /* Supabase avisa varias veces; solo pintamos una */
+  usuario=u;cierraEdit();pintaDatos();$('#next').hidden=true;
+  $('#who').textContent=u.email||'';$('#out').hidden=false;show('list');carga();
+}
+if(!db)show('off');
+else{
+  db.auth.onAuthStateChange((evento,session)=>{
+    /* setTimeout: Supabase pide no llamar a la base dentro de este aviso (se puede trabar) */
+    if(session&&(evento==='SIGNED_IN'||evento==='INITIAL_SESSION'))setTimeout(()=>conSesion(session),0);
+    else if(!session){actual=null;$('#out').hidden=true;$('#pass').value='';show('auth')}
+  });
+}
+</script>
+</body>
+</html>
