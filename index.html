@@ -52,6 +52,10 @@ nav{position:fixed;inset:0 0 auto 0;z-index:20;display:flex;flex-wrap:wrap;align
 .btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
 .btn.ghost:hover{background:rgba(255,255,255,.6)}
 .btn.sm{min-height:40px;padding:8px 18px}
+.links a.acct{display:inline-flex;align-items:center;gap:7px;min-height:40px}
+.links a.acct svg{width:19px;height:19px}
+@media(max-width:700px){.links{gap:10px}.links a.acct{display:inline-flex;width:40px;justify-content:center;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--line)}.links a.acct span{display:none}}
+@media(max-width:480px){.links a.acct{display:none}}   /* no cabe junto al logo: en celular está en la hoja de cita y en el pie */
 .btn[disabled]{opacity:.45;cursor:default}
 
 .is-demo .hero{padding-top:150px}
@@ -196,6 +200,8 @@ footer a{color:inherit}
 .fallback{margin:0 0 14px;padding:14px 16px;border-radius:16px;background:#fbe9e5;color:#7a2a1c;font-size:.92rem}
 .fallback a{font-weight:650;color:inherit}
 .sheet .btn{width:100%}
+.acct-hint{margin:-4px 0 14px;font-size:.86rem;color:var(--muted)}
+.acct-hint a{color:var(--accent-d);font-weight:600}
 .toast{position:fixed;left:50%;bottom:24px;z-index:40;margin-left:-160px;width:320px;padding:14px 18px;border-radius:18px;text-align:center;font-size:.95rem;
   background:rgba(11,47,58,.9);color:#eaf8f6;-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);transform:translate3d(0,140px,0);opacity:0;pointer-events:none}
 
@@ -305,6 +311,7 @@ footer a{color:inherit}
   <input class="hp" id="f-hp" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
   <label class="consent" id="consent" hidden><input type="checkbox" id="f-ok"><span>He leído el <a id="priv" href="#" target="_blank" rel="noopener">aviso de privacidad</a> y acepto que usen mis datos para agendar mi cita.</span></label>
   <p class="summary" id="summary" aria-live="polite"></p>
+  <p class="acct-hint" id="acct-hint" hidden></p>
   <div class="fallback" id="fallback" hidden role="alert"></div>
   <button class="btn" id="confirm" disabled></button>
 </div>
@@ -322,8 +329,25 @@ const hasForm=B.mode==='form'&&!!B.endpoint;
 const SB=S.supabase||{};
 const hasApi=B.mode==='supabase'&&!!SB.url&&!!SB.anonKey;   /* citas reales en Supabase: la base guarda la cita y bloquea la hora */
 /* Llama a una función de la base (Supabase la expone en /rest/v1/rpc/nombre). Solo usa la llave pública. */
-const rpc=async(fn,args={})=>{const r=await fetch(`${SB.url}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:SB.anonKey,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(args),cache:'no-store'});
+/* Con token (sesión del paciente), la base sabe quién llama: auth.uid() deja de ser null. */
+const rpc=async(fn,args={},token)=>{const h={apikey:SB.anonKey,'Content-Type':'application/json',Accept:'application/json'};if(token)h.Authorization='Bearer '+token;
+  const r=await fetch(`${SB.url}/rest/v1/rpc/${fn}`,{method:'POST',headers:h,body:JSON.stringify(args),cache:'no-store'});
+  if(r.status===401&&token)return rpc(fn,args);   /* token vencido o inválido: se manda sin cuenta */
   if(!r.ok)throw new Error('La base respondió '+r.status);return r.json()};
+/* Cuenta de paciente (opcional). Solo si este navegador ya entró en mis-citas.html se carga supabase-js,
+   que lee la sesión guardada y renueva el token. Sin sesión, la página no descarga nada extra. */
+const tieneSesion=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.+-auth-token$/.test(k))}catch{return false}};
+let cli=null;
+const cliente=()=>cli||(cli=new Promise(ok=>{
+  const crea=()=>ok(window.supabase.createClient(SB.url,SB.anonKey));
+  if(window.supabase)return crea();
+  const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+  sc.onload=crea;sc.onerror=()=>{cli=null;ok(null)};document.head.appendChild(sc);
+}));
+async function sesion(){
+  if(!hasApi||!tieneSesion())return null;
+  try{const c=await cliente();if(!c)return null;const {data}=await c.auth.getSession();return data.session}catch{return null}
+}
 let apiOk=hasApi;                            /* si el servidor no responde, se vuelve al modo WhatsApp */
 const stores=hasForm||hasApi;                /* guardamos datos: pedimos aceptar el aviso de privacidad */
 const toMin=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
@@ -360,7 +384,9 @@ function renderDatos(){
       :'<p class="rev-empty">Todavía no hay reseñas aquí. Las primeras llegan cuando nuestros pacientes terminan su cita.</p>';
     $('#rev-more').hidden=true;if(list.length>4){const more=$('#rev-more');more.hidden=false;more.onclick=()=>{$('#reviews [data-extra]').forEach(x=>x.hidden=false);more.hidden=true}}
   }
-  $('#links').innerHTML=links.map(l=>`<a href="${l[0]}">${l[1]}</a>`).join('')+'<button class="btn sm" data-open>Agendar cita</button>';
+  $('#links').innerHTML=links.map(l=>`<a href="${l[0]}">${l[1]}</a>`).join('')
+    +(hasApi?'<a class="acct" href="mis-citas.html" aria-label="Mis citas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Mis citas</span></a>':'')
+    +'<button class="btn sm" data-open>Agendar cita</button>';
 
 }
 
@@ -392,7 +418,7 @@ function renderDatos(){
   if(S.email)ct.push(`Correo: <a href="mailto:${esc(S.email)}">${esc(S.email)}</a>`);
   if(S.mapUrl)ct.push(`<a href="${esc(S.mapUrl)}" target="_blank" rel="noopener">Cómo llegar</a>`);
   $('#contact').innerHTML=ct.map(x=>`<div>${x}</div>`).join('');
-  $('#foot').innerHTML=`© ${new Date().getFullYear()} ${esc(S.name)}${S.privacyUrl?` · <a href="${esc(S.privacyUrl)}">Aviso de privacidad</a>`:''}${S.demo?`<br>${esc(S.demoNote||'Sitio de demostración · los datos son ficticios.')}`:''}`;
+  $('#foot').innerHTML=`© ${new Date().getFullYear()} ${esc(S.name)}${hasApi?' · <a href="mis-citas.html">Mis citas</a>':''}${S.privacyUrl?` · <a href="${esc(S.privacyUrl)}">Aviso de privacidad</a>`:''}${S.demo?`<br>${esc(S.demoNote||'Sitio de demostración · los datos son ficticios.')}`:''}`;
   $('#wa').href=waLink(`Hola, me gustaría información de ${S.name}.`);
 
   if(S.beforeAfter?.enabled){$('#resultados').hidden=false;$('#ba-title').textContent=S.beforeAfter.title;$('#ba-text').textContent=S.beforeAfter.text;$('#ba-note').textContent=S.beforeAfter.note||''}
@@ -593,6 +619,17 @@ $('#g-service').addEventListener('click',e=>{const c=e.target.closest('.chip');i
 $('#g-day').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c||!c.dataset.i)return;pick($('#g-day'),c.textContent.trim());renderTimes();update()});
 $('#g-time').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;pick($('#g-time'),c.textContent.trim());update()});
 
+/* Cuenta: llena nombre y teléfono, y avisa si la cita quedará en "Mis citas" */
+async function pintaCuenta(){
+  const h=$('#acct-hint');if(!hasApi){h.hidden=true;return}
+  const s=await sesion();
+  if(s){const m=s.user.user_metadata||{};
+    if(m.nombre&&!nameEl.value)nameEl.value=m.nombre;if(m.telefono&&!telEl.value)telEl.value=m.telefono;
+    h.innerHTML=`Apartas con tu cuenta (${esc(s.user.email)}). La verás en <a href="mis-citas.html">Mis citas</a>.`}
+  else h.innerHTML='¿Quieres ver o cancelar tu cita después? <a href="mis-citas.html">Entra o crea tu cuenta</a> antes de apartar.';
+  h.hidden=!apiOk;update();if(!isOpen)measure();else closedY=sheet.offsetHeight+70;
+}
+
 /* Aviso que sube con resorte */
 const toast=$('#toast');let tt=0;
 const ts=spring(140,y=>{toast.style.transform=`translate3d(0,${y}px,0)`;toast.style.opacity=clamp(1-y/140,0,1)},{response:.45});
@@ -609,13 +646,14 @@ btn.addEventListener('click',async()=>{
     const {d,t}=selected();if(!d||!t)return;
     sending=true;update();
     try{
-      const j=await rpc('apartar_cita',{p_servicio:data.service,p_dentista:docId(),p_fecha:d.fecha,p_hora:t.t,p_nombre:data.name,p_telefono:data.phone,p_trampa:$('#f-hp').value});
+      const ses=await sesion();   /* si hay cuenta, la cita queda ligada a ella */
+      const j=await rpc('apartar_cita',{p_servicio:data.service,p_dentista:docId(),p_fecha:d.fecha,p_hora:t.t,p_nombre:data.name,p_telefono:data.phone,p_trampa:$('#f-hp').value},ses?.access_token);
       if(j.status===409||(j.status===400&&j.campo==='hora')){
         sending=false;showFallback(`${esc(j.error||'Esa hora ya no está disponible.')} Ya actualizamos los horarios.`);await loadDays();return}
       if(!j.ok)throw new Error(j.error||'');
       sending=false;$('#fallback').hidden=true;closeSheet();
-      say(`Listo, ${first}. Apartamos tu cita con ${j.cita?.dentista||"nosotros"}: ${data.day} a las ${data.time}. Te confirmamos por WhatsApp.`);
-      nameEl.value='';telEl.value='';okEl.checked=false;touched.n=touched.t=false;loadDays();
+      say(`Listo, ${first}. Apartamos tu cita con ${j.cita?.dentista||"nosotros"}: ${data.day} a las ${data.time}. ${j.cita?.con_cuenta?'Ya está en Mis citas.':'Te confirmamos por WhatsApp.'}`);
+      nameEl.value='';telEl.value='';okEl.checked=false;touched.n=touched.t=false;loadDays();pintaCuenta();
     }catch(err){
       sending=false;
       showFallback(`${err.message?esc(err.message)+' ':''}No pudimos apartar tu cita. <a href="${esc(waLink(msg))}" target="_blank" rel="noopener">Mándala por WhatsApp</a> o inténtalo de nuevo.`);
@@ -650,12 +688,13 @@ btn.addEventListener('click',async()=>{
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
 $$('.rv').forEach((el,i)=>{el.style.transitionDelay=(i%4)*70+'ms';io.observe(el)});
 addEventListener('resize',measure);
-dayList=localDays();renderDays();measure();update();loadDays();
+dayList=localDays();renderDays();measure();update();loadDays();pintaCuenta();
+if(location.hash==='#agendar'){history.replaceState(null,'',location.pathname+location.search);openSheet()}
 /* Servicios, equipo y reseñas desde Supabase. Si falla, se queda lo de config.js. */
 if(hasApi)rpc('sitio_publico').then(D=>{
   S.services=D.services;S.team=D.team;S.reviews=D.reviews;B.extraService='';
   renderDatos();renderServiceChips();update();
-  $('#team .rv:not(.in)').forEach(el=>io.observe(el));
+  $$('#team .rv:not(.in)').forEach(el=>io.observe(el));
 }).catch(()=>{});
 </script>
 </body>

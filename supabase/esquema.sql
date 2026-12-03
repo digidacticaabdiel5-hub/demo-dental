@@ -10,7 +10,8 @@
 --                     1──0..1 resenas
 --
 --  Además: ajustes y horario (cuándo se atiende), administradores (quién entra
---  al panel) e intentos (límite anti-abuso). Todo con seguridad por fila (RLS):
+--  al panel) e intentos (límite anti-abuso). Los pacientes con cuenta ven "Mis citas"
+--  (citas.user_id = su usuario de Supabase Auth). Todo con seguridad por fila (RLS):
 --  el navegador NO puede leer pacientes ni citas; solo llama a funciones que
 --  validan todo aquí adentro.
 -- ============================================================
@@ -79,6 +80,10 @@ create unique index if not exists una_cita_por_dentista_y_hora
   on citas (dentista_id, fecha, hora) where estado in ('pendiente','confirmada');
 create index if not exists citas_por_fecha on citas (fecha, hora);
 create index if not exists citas_por_paciente on citas (paciente_id);
+-- Cuentas de pacientes: quién apartó la cita (si lo hizo con sesión). Es la base de "Mis citas".
+-- Se liga la CITA y no al paciente: el teléfono no se verifica, así que nadie puede "reclamar" citas ajenas.
+alter table citas add column if not exists user_id uuid references auth.users(id) on delete set null;
+create index if not exists citas_por_usuario on citas (user_id) where user_id is not null;
 
 create table if not exists resenas (
   id           serial primary key,
@@ -264,8 +269,8 @@ begin
   returning id into v_pac;
 
   begin
-    insert into citas (paciente_id, dentista_id, servicio_id, fecha, hora)
-    values (v_pac, v_doc.id, v_serv.id, p_fecha, v_hora)
+    insert into citas (paciente_id, dentista_id, servicio_id, fecha, hora, user_id)
+    values (v_pac, v_doc.id, v_serv.id, p_fecha, v_hora, auth.uid())   -- auth.uid() = la cuenta con sesión, o null si no hay
     returning id into v_id;
   exception when unique_violation then
     return _error('Alguien acaba de apartar esa hora. Elige otra.', 'hora', 409);
@@ -273,7 +278,48 @@ begin
 
   return jsonb_build_object('ok', true, 'cita', jsonb_build_object(
     'id', v_id, 'fecha', to_char(p_fecha, 'YYYY-MM-DD'), 'hora', p_hora,
-    'servicio', v_serv.nombre, 'dentista', v_doc.nombre));
+    'servicio', v_serv.nombre, 'dentista', v_doc.nombre, 'con_cuenta', auth.uid() is not null));
+end $$;
+
+-- ---------- Mis citas (pacientes con cuenta) ----------
+-- Cada quien ve SOLO las citas que apartó con su sesión: el filtro es c.user_id = auth.uid().
+-- auth.uid() lo pone Supabase a partir del token de la sesión; el navegador no lo puede falsificar.
+create or replace function mis_citas() returns jsonb
+language sql stable security definer set search_path = public as $$
+  with a as (select (now() at time zone zona_horaria) as ahora, minutos_anticipacion from ajustes limit 1)
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', c.id, 'fecha', to_char(c.fecha, 'YYYY-MM-DD'), 'hora', to_char(c.hora, 'HH24:MI'),
+      'estado', c.estado, 'servicio', s.nombre, 'dentista', d.nombre,
+      'proxima', c.fecha + c.hora >= a.ahora,
+      'puede_cancelar', c.estado in ('pendiente','confirmada')
+                        and c.fecha + c.hora >= a.ahora + make_interval(mins => a.minutos_anticipacion),
+      'resena', case when c.estado = 'atendida' and not exists (select 1 from resenas r where r.cita_id = c.id)
+                     then c.resena_token end
+    ) order by c.fecha desc, c.hora desc), '[]'::jsonb)
+    from citas c
+    join servicios s on s.id = c.servicio_id
+    join dentistas d on d.id = c.dentista_id
+    cross join a
+   where auth.uid() is not null and c.user_id = auth.uid()
+$$;
+
+-- Cancelar: solo una cita propia, viva y con al menos minutos_anticipacion de margen.
+create or replace function cancelar_mi_cita(p_cita int) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v citas;
+  a ajustes;
+begin
+  if auth.uid() is null then return _error('Entra a tu cuenta.', null, 401); end if;
+  select * into a from ajustes limit 1;
+  select * into v from citas where id = p_cita and user_id = auth.uid() for update;
+  if not found then return _error('No encontramos esa cita en tu cuenta.', null, 404); end if;
+  if v.estado not in ('pendiente','confirmada') then return _error('Esa cita ya no se puede cancelar.', null, 409); end if;
+  if v.fecha + v.hora < (now() at time zone a.zona_horaria) + make_interval(mins => a.minutos_anticipacion) then
+    return _error('Ya falta muy poco para tu cita. Para cancelarla, escríbenos por WhatsApp.', null, 409);
+  end if;
+  update citas set estado = 'cancelada' where id = v.id;   -- el trigger guarda la hora del cambio
+  return jsonb_build_object('ok', true);
 end $$;
 
 -- ---------- Reseñas ----------
@@ -506,8 +552,10 @@ grant execute on function disponibilidad(), sitio_publico(), ver_resena(text), d
   apartar_cita(text, int, date, text, text, text, text), hoy_mx() to anon, authenticated;
 grant execute on function es_admin() to anon, authenticated;      -- lo usan las reglas RLS
 grant execute on function estadisticas() to authenticated;
+grant execute on function mis_citas(), cancelar_mi_cita(int) to authenticated;   -- solo con sesión
 
 -- Funciones internas: que no se puedan llamar desde la web.
 revoke execute on function _demasiados(text, int, int) from public, anon, authenticated;
 revoke execute on function horas_ofrecidas() from public, anon, authenticated;
 revoke execute on function estadisticas() from public, anon;
+revoke execute on function mis_citas(), cancelar_mi_cita(int) from public, anon;
