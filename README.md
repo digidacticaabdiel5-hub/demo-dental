@@ -21,6 +21,7 @@ pacientes 1──N citas N──1 dentistas
 | `citas` | paciente + dentista + servicio + fecha y hora + estado; `user_id` = la cuenta que la apartó (si tenía sesión) |
 | `resenas` | 1–5 estrellas y comentario; solo de citas atendidas |
 | `ajustes`, `horario` | horas que se ofrecen y turnos de cada día |
+| `perfiles` | nombre y teléfono del paciente con cuenta (`id`, `user_id` = dueño). Sin contraseñas: las cuentas las maneja Supabase Auth |
 | `administradores` | qué usuarios de Supabase pueden entrar al panel |
 | `intentos` | límite anti-abuso (la IP se guarda como resumen, nunca tal cual) |
 
@@ -32,6 +33,7 @@ La web usa la **llave pública** de Supabase. Es pública a propósito: lo que p
 - Un índice único impide dos citas del mismo dentista a la misma hora, aunque lleguen al mismo tiempo.
 - Al marcar una cita "atendida", un *trigger* crea su enlace único de reseña. Sin ese enlace no se puede opinar, y solo se puede una vez.
 - El panel exige iniciar sesión **y** estar en la tabla `administradores`. Un usuario cualquiera con sesión ve 0 filas.
+- **RLS por usuario (Tarea 6):** en `perfiles` cada quien solo puede **insertar, leer y editar su propio registro** (`user_id = auth.uid()`), y en `citas` y `resenas` solo **lee las suyas**. Probado con dos cuentas: B no ve nada de A y no puede guardar a nombre de A.
 - **Cuentas de pacientes:** `mis_citas()` y `cancelar_mi_cita()` solo funcionan con sesión y filtran por `user_id = auth.uid()`: cada paciente ve y cancela **solo las citas que apartó con su cuenta**. Se liga la cita y no el teléfono (que nadie verifica), para que nadie pueda ver citas ajenas escribiendo un número.
 
 ## Puesta en marcha (una sola vez)

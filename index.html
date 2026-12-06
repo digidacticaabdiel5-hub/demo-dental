@@ -623,7 +623,9 @@ $('#g-time').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!
 async function pintaCuenta(){
   const h=$('#acct-hint');if(!hasApi){h.hidden=true;return}
   const s=await sesion();
-  if(s){const m=s.user.user_metadata||{};
+  if(s){let m=s.user.user_metadata||{};
+    /* sus datos guardados en la tabla perfiles (RLS: solo devuelve el suyo) */
+    try{const c=await cliente(),{data}=await c.from('perfiles').select('nombre,telefono').limit(1);if(data&&data[0])m=data[0]}catch{}
     if(m.nombre&&!nameEl.value)nameEl.value=m.nombre;if(m.telefono&&!telEl.value)telEl.value=m.telefono;
     h.innerHTML=`Apartas con tu cuenta (${esc(s.user.email)}). La verás en <a href="mis-citas.html">Mis citas</a>.`}
   else h.innerHTML='¿Quieres ver o cancelar tu cita después? <a href="mis-citas.html">Entra o crea tu cuenta</a> antes de apartar.';

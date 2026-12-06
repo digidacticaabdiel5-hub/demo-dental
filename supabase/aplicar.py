@@ -81,8 +81,12 @@ def main():
     print("    ✔ listo")
 
     print("3/4 Configurando Auth…")
-    pedir("PATCH", "/config/auth", token, cambios)
-    print("    ✔ listo")
+    pendientes = {k: v for k, v in cambios.items() if auth.get(k) != v}
+    if pendientes:                        # este paso necesita el permiso "Project settings"
+        pedir("PATCH", "/config/auth", token, pendientes)
+        print("    ✔ listo")
+    else:
+        print("    ✔ ya estaba bien, no se cambió nada")
 
     print("4/4 Comprobando…")
     fila = pedir("POST", "/database/query", token, {"query": """
