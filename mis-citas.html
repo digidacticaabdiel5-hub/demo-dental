@@ -159,10 +159,11 @@ h2{font-size:.76rem;letter-spacing:.09em;text-transform:uppercase;color:var(--mu
       </div>
       <div class="next" id="next" hidden></div>
 
-      <!-- Información guardada en la cuenta (Supabase Auth: user_metadata) -->
+      <!-- Información guardada en la tabla perfiles (RLS: solo la ve su dueño) -->
       <h2>Tus datos</h2>
       <div class="perfil">
         <dl id="datos"></dl>
+        <p class="hint" style="margin-top:8px">Se guardan en la base de datos y solo tú puedes verlos.</p>
         <button type="button" class="link" id="editar">Editar mis datos</button>
         <form id="f-edit" hidden novalidate>
           <label for="e-nombre">Nombre</label>
@@ -225,7 +226,7 @@ $('#form').addEventListener('submit',async e=>{
   const b=$('#go');b.disabled=true;b.textContent=modo==='up'?'Creando…':'Entrando…';err.textContent='';
   try{
     if(modo==='up'){
-      /* nombre y teléfono se guardan en la cuenta (user_metadata) para llenar el formulario de citas */
+      /* nombre y teléfono viajan con la cuenta; al entrar se guardan en la tabla perfiles (ver cargaPerfil) */
       const {data,error}=await db.auth.signUp({email,password,options:{data:{nombre,telefono},
         emailRedirectTo:new URL('mis-citas.html',location.href).href}});
       if(error)throw error;
@@ -265,15 +266,34 @@ function pinta(){
   if(ant.length)h+=`<h2>Anteriores</h2><div class="list">${ant.map(tarjeta).join('')}</div>`;
   $('#citas').innerHTML=h;
 }
-/* ---------- Tus datos y tu próxima cita ---------- */
-let usuario=null;
+/* ---------- Tus datos (tabla perfiles) y tu próxima cita ---------- */
+let usuario=null,perfil=null;
+/* Lee el perfil. No hace falta filtrar por usuario: RLS ("leer mi perfil") solo devuelve el de quien tiene la sesión. */
+async function cargaPerfil(){
+  const {data,error}=await db.from('perfiles').select('nombre,telefono,creado').limit(1);
+  if(error){perfil=null;return}
+  perfil=data[0]||null;
+  /* primera vez: guarda en la tabla lo que la persona escribió al crear su cuenta */
+  const m=usuario.user_metadata||{};
+  if(!perfil&&m.nombre&&/^\d{10}$/.test(m.telefono||''))await guardaPerfil(m.nombre,m.telefono);
+}
+/* Guarda: insert la primera vez (RLS "crear mi perfil": user_id debe ser el tuyo) y update después ("editar mi perfil") */
+async function guardaPerfil(nombre,telefono){
+  const {error}=perfil
+    ?await db.from('perfiles').update({nombre,telefono,actualizado:new Date().toISOString()}).eq('user_id',usuario.id)
+    :await db.from('perfiles').insert({nombre,telefono});   /* user_id lo pone la base: default auth.uid() */
+  if(error)return error;
+  const {data}=await db.from('perfiles').select('nombre,telefono,creado').limit(1);
+  perfil=data?.[0]||perfil;return null;
+}
+const datos=()=>{const m=usuario.user_metadata||{};return perfil||{nombre:m.nombre,telefono:m.telefono,creado:usuario.created_at}};
 const hoyMx=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City'}).format(new Date());   /* AAAA-MM-DD */
 const tel=t=>t&&t.length===10?`${t.slice(0,3)} ${t.slice(3,6)} ${t.slice(6)}`:(t||'—');
 const desde=iso=>iso?new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'long',year:'numeric'}).format(new Date(iso)):'—';
 function pintaDatos(){
-  const m=usuario.user_metadata||{};
+  const m=datos();
   const atendidas=citas.filter(c=>c.estado==='atendida').length,total=citas.filter(c=>c.estado!=='cancelada').length;
-  const filas=[['Nombre',m.nombre||'—'],['Teléfono',tel(m.telefono)],['Correo',usuario.email||'—'],['Cliente desde',desde(usuario.created_at)],
+  const filas=[['Nombre',m.nombre||'—'],['Teléfono',tel(m.telefono)],['Correo',usuario.email||'—'],['Cliente desde',desde(m.creado||usuario.created_at)],
     ['Citas',total?`${total} en total · ${atendidas} ${atendidas===1?'atendida':'atendidas'}`:'Ninguna todavía']];
   $('#datos').innerHTML=filas.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
   $('#hi').textContent=m.nombre?`Hola, ${m.nombre.split(' ')[0]}`:'Tus citas';
@@ -288,8 +308,8 @@ function pintaProxima(){
   box.hidden=false;
 }
 
-/* Editar nombre y teléfono: se guardan en la cuenta con auth.updateUser */
-$('#editar').onclick=()=>{const m=usuario.user_metadata||{};$('#e-nombre').value=m.nombre||'';$('#e-tel').value=m.telefono||'';
+/* Editar nombre y teléfono: se guardan en la tabla perfiles */
+$('#editar').onclick=()=>{const m=datos();$('#e-nombre').value=m.nombre||'';$('#e-tel').value=m.telefono||'';
   $('#e-err').textContent='';$('#f-edit').hidden=false;$('#datos').hidden=true;$('#editar').hidden=true;$('#e-nombre').focus()};
 const cierraEdit=()=>{$('#f-edit').hidden=true;$('#datos').hidden=false;$('#editar').hidden=false};
 $('#e-cancel').onclick=cierraEdit;
@@ -299,10 +319,10 @@ $('#f-edit').addEventListener('submit',async e=>{
   if(nombre.length<3){err.textContent='Escribe tu nombre.';return}
   if(telefono.length!==10){err.textContent='El teléfono debe tener 10 dígitos.';return}
   const b=$('#e-save');b.disabled=true;b.textContent='Guardando…';
-  const {data,error}=await db.auth.updateUser({data:{nombre,telefono}});
+  const error=await guardaPerfil(nombre,telefono);
   b.disabled=false;b.textContent='Guardar';
   if(error){err.textContent='No pudimos guardar. Inténtalo de nuevo.';return}
-  usuario=data.user;pintaDatos();cierraEdit();
+  pintaDatos();cierraEdit();
 });
 
 async function carga(){
@@ -333,8 +353,8 @@ let actual=null;
 function conSesion(session){
   const u=session.user,m=u.user_metadata||{};
   if(actual===u.id&&!$('#list').hidden)return;actual=u.id;   /* Supabase avisa varias veces; solo pintamos una */
-  usuario=u;cierraEdit();pintaDatos();$('#next').hidden=true;
-  $('#who').textContent=u.email||'';$('#out').hidden=false;show('list');carga();
+  usuario=u;perfil=null;cierraEdit();pintaDatos();$('#next').hidden=true;
+  $('#who').textContent=u.email||'';$('#out').hidden=false;show('list');carga();cargaPerfil().then(pintaDatos);
 }
 if(!db)show('off');
 else{

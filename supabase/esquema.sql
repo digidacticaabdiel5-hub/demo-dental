@@ -99,6 +99,17 @@ create table if not exists administradores (
   creado  timestamptz not null default now()
 );
 
+-- Perfil del paciente con cuenta (Tarea 6). La cuenta (correo y contraseña) la maneja Supabase Auth:
+-- aquí NO hay contraseñas. user_id = dueño del registro; RLS deja a cada quien insertar, leer y editar solo el suyo.
+create table if not exists perfiles (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null unique default auth.uid() references auth.users(id) on delete cascade,
+  nombre      text not null check (length(nombre) between 3 and 80),
+  telefono    text not null check (telefono ~ '^[0-9]{10}$'),
+  creado      timestamptz not null default now(),
+  actualizado timestamptz
+);
+
 create table if not exists intentos (
   clave text not null,
   ts    timestamptz not null default now()
@@ -284,8 +295,10 @@ end $$;
 -- ---------- Mis citas (pacientes con cuenta) ----------
 -- Cada quien ve SOLO las citas que apartó con su sesión: el filtro es c.user_id = auth.uid().
 -- auth.uid() lo pone Supabase a partir del token de la sesión; el navegador no lo puede falsificar.
+-- security invoker: corre con los permisos de quien llama, así que RLS decide qué citas ve
+-- (política "paciente ve sus citas"). El where solo evita que un admin vea aquí las de todos.
 create or replace function mis_citas() returns jsonb
-language sql stable security definer set search_path = public as $$
+language sql stable security invoker set search_path = public as $$
   with a as (select (now() at time zone zona_horaria) as ahora, minutos_anticipacion from ajustes limit 1)
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', c.id, 'fecha', to_char(c.fecha, 'YYYY-MM-DD'), 'hora', to_char(c.hora, 'HH24:MI'),
@@ -536,6 +549,29 @@ create policy "admin resenas" on resenas for all to authenticated using (es_admi
 drop policy if exists "verse a si mismo" on administradores;
 create policy "verse a si mismo" on administradores for select to authenticated using (user_id = auth.uid());
 
+-- Pacientes con cuenta: cada quien ve SOLO lo suyo. auth.uid() = el usuario del token de la sesión.
+-- (Las políticas se suman con "o": el admin sigue viendo todo por sus propias políticas.)
+drop policy if exists "paciente ve sus citas" on citas;
+create policy "paciente ve sus citas" on citas for select to authenticated
+  using (user_id = auth.uid());
+drop policy if exists "paciente ve sus resenas" on resenas;
+create policy "paciente ve sus resenas" on resenas for select to authenticated
+  using (exists (select 1 from citas c where c.id = cita_id and c.user_id = auth.uid()));
+-- Apartar sigue pasando por apartar_cita(): valida el horario y sella user_id = auth.uid().
+
+alter table perfiles enable row level security;
+drop policy if exists "leer mi perfil" on perfiles;
+create policy "leer mi perfil" on perfiles for select to authenticated
+  using (user_id = auth.uid());
+drop policy if exists "crear mi perfil" on perfiles;
+create policy "crear mi perfil" on perfiles for insert to authenticated
+  with check (user_id = auth.uid());
+drop policy if exists "editar mi perfil" on perfiles;
+create policy "editar mi perfil" on perfiles for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "admin ve perfiles" on perfiles;
+create policy "admin ve perfiles" on perfiles for select to authenticated using (es_admin());
+
 -- ---------- Permisos de la Data API ----------
 -- El proyecto se creó SIN "dar acceso automático a tablas nuevas", así que aquí se da solo lo necesario.
 -- Los permisos dicen qué se puede intentar; RLS (arriba) decide qué filas se ven de verdad.
@@ -543,6 +579,7 @@ grant usage on schema public to anon, authenticated;
 grant select on ajustes, horario, dentistas, servicios to anon, authenticated;
 grant select, insert, update, delete on ajustes, horario, dentistas, servicios, pacientes, citas, resenas to authenticated;
 grant select on administradores to authenticated;
+grant select, insert, update (nombre, telefono, actualizado) on perfiles to authenticated;   -- nadie puede cambiar el user_id
 grant select on v_citas, v_resenas, v_servicios,
                 est_servicios, est_faltas, est_horas, est_regresan, est_dentistas, est_calificacion to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
